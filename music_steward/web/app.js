@@ -70,6 +70,9 @@ async function loadState() {
     chip.replaceChildren(h("span", {}, "Collection folder:"), sel, root && !root.available ? h("span", {}, "(not connected)") : "");
   } else (chip.classList.remove("pick"), chip.textContent =
     root ? `Collection folder: ${root.path}${root.available ? "" : " (not connected)"} · sources read-only` : "No collection folder yet");
+  // the Originals button appears once there is something to do with them: a verified copy, or originals set aside
+  api(`/api/originals?root_id=${S.rootId}`).then(o => { document.getElementById("originalsBtn").hidden = !o.available; })
+    .catch(() => { document.getElementById("originalsBtn").hidden = true; });
   renderConn(root, st);
   renderInventory(st);
   renderFilters();
@@ -923,13 +926,14 @@ async function openOverview() {
   const [o, job] = await Promise.all([api(`/api/report?root_id=${S.rootId}`), api("/api/job")]);
   const go = async g => {
     if (g.plans) return document.getElementById("planBtn").click();
+    if (g.originals) return openOriginals();
     showPage("review");
     S.path = ""; S.expanded = new Set([""]);
     if (g.files) { await setView("folders"); clearDetails(); return setFilter(g.files); }
     S.filter = null; S.unitFilter = g.albums; await setView("albums"); clearDetails(); await refreshAll();
   };
   const action = (ln, primary) => ln.go ? h("button", { type: "button", class: primary ? "btn btn-primary" : "linkbtn",
-      onclick: () => go(ln.go) }, ln.go.plans ? "Plans →" : "Show →")
+      onclick: () => go(ln.go) }, ln.go.plans ? "Plans →" : ln.go.originals ? "Originals →" : "Show →")
     : ln.key === "recognize" ? h("button", { type: "button", class: "btn btn-primary",
       onclick: () => { showPage("review"); document.getElementById("recognizeBtn").click(); } }, "Recognize folder")
     : null;

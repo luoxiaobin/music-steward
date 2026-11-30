@@ -4,11 +4,12 @@
 const P = { planId: null, poll: null };
 
 function showPage(name) {
-  for (const [id, n] of [["reviewPage", "review"], ["planPage", "plan"], ["homePage", "home"]]) {
+  for (const [id, n] of [["reviewPage", "review"], ["planPage", "plan"], ["homePage", "home"], ["originalsPage", "originals"]]) {
     const el = document.getElementById(id);
     if (el) el.hidden = name !== n;
   }
   document.getElementById("overviewBtn")?.setAttribute("aria-pressed", String(name === "home"));
+  document.getElementById("originalsBtn")?.setAttribute("aria-pressed", String(name === "originals"));
 }
 async function openPlans(planId) {
   showPage("plan");
@@ -147,16 +148,14 @@ async function renderPlan(id) {
                         await post("/api/undo", { id: r.id }); pollPlan(id); } }, "Undo run"), " ",
                       h("button", { type: "button", class: "btn", disabled: busy, onclick: async () => {
                         await post("/api/resume", { id: r.id }); pollPlan(id); } }, "Resume"),
-                      ...(retirable(r) ? [" ", h("button", { type: "button", class: "btn", disabled: busy || !p.retire_allowed,
-                        title: p.retire_allowed ? "Set the originals of the albums that were copied aside (nothing is deleted)"
-                                                : "Allow it first: Settings → Originals",
-                        onclick: () => retireDialog(r.id, id) }, "Retire originals…")] : []),
                       ...((r.summary.states || {}).failed ? [" ", h("button", { type: "button", class: "btn primary", disabled: busy,
                         title: "Try the failed files again, e.g. after reconnecting the drive", onclick: async () => {
                           await post("/api/retry", { id: r.id }); pollPlan(id); } }, `Retry failed (${r.summary.states.failed})`)] : [])])]])) : null,
     failedList(p.runs, rows),
-    originalsCard(p, id, busy, rows),
-    retireResult(job, busy),
+    p.runs.some(retirable) ? h("div", { class: "card" }, h("h2", { class: "h2" }, "Copied and verified"),
+      h("p", { class: "small" }, "Your originals are untouched in the collection folder. Play the organized copies first, on " +
+        "your phone or a player. Setting the originals aside, if you ever want to, is a separate step on the Originals page."),
+      h("button", { type: "button", class: "btn", onclick: () => openOriginals() }, "Originals →")) : null,
     h("div", { class: "card" }, h("h2", { class: "h2" }, "Tag changes ",
         h("span", { class: "muted small", style: "font-weight:400" }, `${diffs.length} changes in ${audio.length} files · written to the copies only`)),
       h("div", { style: "overflow-x:auto" }, rows(diffs.slice(0, 200), [
@@ -365,8 +364,64 @@ function originalsCard(p, id, busy, rows) {
         b.moved && !b.restored_at ? h("button", { type: "button", class: "btn", disabled: busy, onclick: async () => {
           if (!await ask(`Move ${b.moved} files back to where they were? Anything that has appeared at an original place since is left alone and reported.`, "Restore originals")) return;
           await post("/api/restore", { id: b.id }); pollPlan(id); } }, "Restore originals") : null, " ",
-        b.moved && !b.restored_at ? h("button", { type: "button", class: "btn", disabled: busy, onclick: () => archiveDialog(b, id) }, "Archive originals…") : null, " ",
-        b.moved && !b.restored_at ? h("button", { type: "button", class: "btn", disabled: busy, onclick: () => deleteDialog(b, id) }, "Delete originals…") : null])]]));
+        b.moved && !b.restored_at ? h("button", { type: "button", class: "btn", disabled: busy, onclick: () => archiveDialog(b, b.plan_id) }, "Archive originals…") : null])]]));
+}
+
+// ---- the Originals page: a later step, apart from organizing (review, 2026-11-30). The ordinary journey ends at a
+// verified organized copy; setting originals aside, archiving and -- under "Free up space" -- deleting come after the
+// owner has played the copies. The dialogs and their checks are the same as before (ADR 0003).
+async function openOriginals() {
+  showPage("originals");
+  await renderOriginals();
+}
+async function renderOriginals() {
+  const page = document.getElementById("originalsPage");
+  if (!S.rootId) return page.replaceChildren(h("p", { class: "muted" }, "No collection folder yet."));
+  const [o, st] = await Promise.all([api(`/api/originals?root_id=${S.rootId}`), api("/api/job")]);
+  const job = st.scan || {}, busy = !!job.running;
+  const runOf = Object.fromEntries(o.runs.map(r => [r.id, r]));
+  for (const b of o.batches) b.plan_id = (runOf[b.run_id] || {}).plan_id;
+  const rows = (list, cols) => h("table", {}, h("thead", {}, h("tr", {}, cols.map(c => h("th", {}, c[0])))),
+    h("tbody", {}, list.map(i => h("tr", {}, cols.map(c => c[1](i))))));
+  const parked = o.batches.filter(b => b.moved && !b.restored_at);
+  const done = new Set(o.batches.filter(b => !b.restored_at).map(b => b.run_id));
+  const runs = o.runs.filter(r => !done.has(r.id));
+  page.replaceChildren(...[
+    h("div", { class: "plan-head" },
+      h("a", { href: "#", onclick: e => { e.preventDefault(); openOverview(); } }, "← Overview"),
+      h("h1", {}, "Originals")),
+    h("div", { class: "card" },
+      h("p", {}, "Your originals stay in your collection folder, untouched, until you choose otherwise. Nothing on this " +
+        "page is needed to organize your music: the organized copies are complete without it."),
+      h("ol", { class: "small" },
+        h("li", {}, h("strong", {}, "Play the organized copies first"), " — on your phone or a player, the albums you care about."),
+        h("li", {}, h("strong", {}, "Set the originals aside"), " — moved, not deleted, into _ORIGINALS in the collection folder; they can be restored."),
+        h("li", {}, h("strong", {}, "Archive them"), " — a checked copy on a backup drive."),
+        h("li", {}, h("strong", {}, "Free up space"), " — delete them, only once you have a backup. This cannot be undone."))),
+    busy && ["retire", "retire_resume", "restore", "archive", "delete"].includes(job.kind) ? progressCard(job, []) : null,
+    retireResult(job, busy),
+    h("div", { class: "card" }, h("h2", { class: "h2" }, "Copies made and verified"),
+      runs.length ? rows(runs, [
+        ["Copied", r => h("td", {}, new Date(r.started_at * 1000).toLocaleString())],
+        ["To", r => h("td", { class: "mono", style: "word-break:break-all", "data-no-translate": "" }, r.dest_root)],
+        ["Files", r => h("td", {}, String((r.summary.states || {}).committed || 0))],
+        ["", r => h("td", {}, h("button", { type: "button", class: "btn", disabled: busy || !o.retire_allowed,
+          title: o.retire_allowed ? "Set the originals of the albums that were copied aside (nothing is deleted)"
+                                  : "Allow it first: Settings → Retiring originals",
+          onclick: () => retireDialog(r.id, r.plan_id) }, "Retire originals…"))]])
+        : h("p", { class: "muted small" }, "Nothing to set aside: no copy waits for it."),
+      runs.length && !o.retire_allowed ? h("p", { class: "muted small" }, "Setting originals aside is off for this collection folder. " +
+        "Turn it on in Settings → Retiring originals when you are ready.") : null),
+    originalsCard({ originals: o.batches }, null, busy, rows),
+    parked.length ? h("details", { class: "card" }, h("summary", { class: "strong", style: "cursor:pointer" }, "Free up space (advanced)"),
+      h("p", { class: "small" }, "Deleting removes the originals that were set aside, for good. Do it only after you have " +
+        "played the organized copies and have a backup of them (or a verified archive of the originals). Each album is " +
+        "checked again first, and you are asked to type a word to confirm."),
+      rows(parked, [["Set aside on", b => h("td", {}, new Date(b.created_at * 1000).toLocaleString())],
+        ["Files · size", b => h("td", {}, `${b.moved} · ${fmtSize((b.summary || {}).bytes || 0)}`)],
+        ["", b => h("td", {}, h("button", { type: "button", class: "btn", disabled: busy, onclick: () => deleteDialog(b, b.plan_id) },
+          "Delete originals…"))]])) : null,
+  ].filter(Boolean));
 }
 
 function retireResult(job, busy) {
@@ -470,12 +525,14 @@ function previewTree(list) {
 
 function pollPlan(id) {
   clearTimeout(P.poll);
+  const onOriginals = !document.getElementById("originalsPage").hidden;     // the dialogs are shared by both pages
   const tick = async () => {
     const st = await api("/api/job");
-    await renderPlan(id);
+    await (onOriginals ? renderOriginals() : renderPlan(id));
     if (st.scan && st.scan.running) P.poll = setTimeout(tick, 1000);
   };
   P.poll = setTimeout(tick, 300);
 }
 
 document.getElementById("planBtn").addEventListener("click", () => openPlans());
+document.getElementById("originalsBtn").addEventListener("click", () => openOriginals());

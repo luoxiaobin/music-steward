@@ -31,6 +31,10 @@ All notable changes to Music Steward (formerly MP3LibraryTool). The format follo
   volume number wins over the tags' (own info named disc 2 in a folder of disc 5).
 
 ### Changed
+- **Originals are a later step, on their own page.** Retire, Restore, Archive and Delete moved from the plan screen to
+  an **Originals** page (in the header once a copy is made and verified). It says to play the copies first; Delete
+  sits in a collapsed *Free up space (advanced)* section. The plan screen now ends at *Copied and verified*, with a
+  link to it. Every check of setting aside, archiving and deleting is unchanged.
 - **The app opens on the Overview**: what to do next, the first step highlighted, each with **Show →** into the folders
   and albums already filtered; **Folders and albums →** (or Folders / Albums) opens the workspace as you left it. A
   running job is shown at the top. The Overview was a dialog behind a button.

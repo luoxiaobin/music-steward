@@ -62,7 +62,7 @@ Then in the app: **Review plan →**, open that plan, check *Blocked* and *Left 
 **5. Look back** — **Overview** and **History**: do they tell the truth about what you did?
 
 **6. Originals** — only if steps 1–4 went well: **Settings → Retiring originals → Allow** for the collection folder,
-then on the plan's run **Retire originals…** (read the list of what will be set aside and why), and afterwards
+then on the **Originals** page **Retire originals…** (read the list of what will be set aside and why), and afterwards
 **Restore originals** to see them come back. Archive and Delete are not part of this trial.
 
 ## Checklist

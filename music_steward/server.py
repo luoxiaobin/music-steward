@@ -492,6 +492,23 @@ class App:
         p["originals"] = retire.batches(con, [r["id"] for r in p["runs"]])
         return p
 
+    def originals_view(self, con, root_id: int) -> dict:
+        """The Originals page: runs whose copies are made and verified (their originals can be set aside), and the
+        originals already set aside, for one collection folder. A later step, apart from organizing (review,
+        2026-11-30): the ordinary journey ends at a verified organized copy."""
+        from . import retire, settings as _st
+        runs = []
+        for r in con.execute("SELECT r.*, p.dest_root FROM run r JOIN plan p ON p.id=r.plan_id WHERE p.root_id=? "
+                             "ORDER BY r.id DESC", (root_id,)):
+            r = dict(r)
+            r["summary"] = json.loads(r.pop("summary_json") or "{}")
+            st = r["summary"].get("states") or {}
+            r["verified"] = bool(not r["undone_at"] and r["finished_at"] and (st.get("committed") or st.get("already_existed")))
+            runs.append(r)
+        batches = retire.batches(con, [r["id"] for r in runs])
+        return {"retire_allowed": _st.retire_allowed(con, root_id), "runs": [r for r in runs if r["verified"]],
+                "batches": batches, "available": bool(batches or any(r["verified"] for r in runs))}
+
     def search_again(self, con, body) -> dict:
         from .recognize import search as srch
         uid = _int(body.get("unit_id"))
@@ -861,6 +878,11 @@ def make_handler(app: App, port_ref: dict):
                                                    *((x["top"] or {}).get(k) for k in ("album", "artist")),
                                                    *((x.get("local") or {}).get(k) for k in ("album", "artist")))]
                     return self._json(us)
+                if u.path == "/api/originals":
+                    rid = _int(q.get("root_id"))
+                    if not rid or not con.execute("SELECT 1 FROM root WHERE id=?", (rid,)).fetchone():
+                        return self._json({"error": "not found"}, 404)
+                    return self._json(app.originals_view(con, rid))
                 if u.path == "/api/plan_scope":
                     rid = _int(q.get("root_id"))
                     if not rid or not con.execute("SELECT 1 FROM root WHERE id=?", (rid,)).fetchone():

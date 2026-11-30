@@ -166,11 +166,11 @@ def overview(con: sqlite3.Connection, root_id: int, inventory: dict | None = Non
                    if a and json.loads(a).get("verified"))
     lines_orig = []
     if parked[1]:
-        lines_orig.append(_line("parked", parked[0], {"plans": True}, m=parked[1]))
+        lines_orig.append(_line("parked", parked[0], {"originals": True}, m=parked[1]))
     if archived:
-        lines_orig.append(_line("archived", archived, {"plans": True}))
+        lines_orig.append(_line("archived", archived, {"originals": True}))
     if deleted:
-        lines_orig.append(_line("deleted", deleted, {"plans": True}))
+        lines_orig.append(_line("deleted", deleted, {"originals": True}))
     if not settings.retire_allowed(con, root_id) and (parked[1] or n_copied):
         lines_orig.append(_line("retire_off"))
 
