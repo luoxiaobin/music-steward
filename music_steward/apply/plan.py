@@ -267,10 +267,8 @@ def check_destination(con: sqlite3.Connection, dest: Path):
             raise PlanError(f"destination overlaps the source root {r}; choose a folder outside your collection")
 
 
-def build(con: sqlite3.Connection, dest_root: str, root_id: int, scope: str = "", unit_ids=None) -> int:
-    """unit_ids: only these albums (the trial set, or albums chosen by hand); None = every accepted one in scope."""
-    dest = Path(dest_root).expanduser().resolve()
-    check_destination(con, dest)
+def _accepted(root_id: int, scope: str = "", unit_ids=None) -> tuple[str, tuple]:
+    """The accepted albums a plan takes: the same query for the plan and for the count shown before it is built."""
     q = ("SELECT u.*, d.candidate_id, d.overrides_json, d.stale_reason FROM unit u JOIN decision d ON d.unit_id=u.id "
          "WHERE d.action='accept' AND u.root_id=?")
     args: tuple = (root_id,)
@@ -283,6 +281,32 @@ def build(con: sqlite3.Connection, dest_root: str, root_id: int, scope: str = ""
             raise PlanError("no albums to plan")
         q += f" AND u.id IN ({','.join('?' * len(wanted))})"
         args += tuple(wanted)
+    return q, args
+
+
+def count(con: sqlite3.Connection, root_id: int, scope: str = "", unit_ids=None) -> dict:
+    """What a plan of this scope would take, before it is built: {"albums", "files", "left_out"} -- left out are
+    albums decided on audio that has changed since. Albums set aside or not found are not counted (nothing to copy)."""
+    from ..recognize.units import gone_units
+    q, args = _accepted(root_id, scope, unit_ids)
+    gone = gone_units(con, root_id)
+    albums = files = left = 0
+    for u in con.execute(q, args):
+        if u["id"] in gone:
+            continue
+        if u["stale_reason"]:
+            left += 1
+            continue
+        albums += 1
+        files += len(json.loads(u["file_ids"]))
+    return {"albums": albums, "files": files, "left_out": left}
+
+
+def build(con: sqlite3.Connection, dest_root: str, root_id: int, scope: str = "", unit_ids=None) -> int:
+    """unit_ids: only these albums (the trial set, or albums chosen by hand); None = every accepted one in scope."""
+    dest = Path(dest_root).expanduser().resolve()
+    check_destination(con, dest)
+    q, args = _accepted(root_id, scope, unit_ids)
     root_path = con.execute("SELECT path FROM root WHERE id=?", (root_id,)).fetchone()["path"]
     items, prepared, notes, left_out = [], [], [], []
     from ..recognize.units import gone_units

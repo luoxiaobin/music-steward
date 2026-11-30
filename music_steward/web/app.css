@@ -201,3 +201,9 @@ body.resizing{cursor:col-resize;user-select:none}
 .overview.next li::before{content:"→ ";color:var(--muted)}
 .errbanner{border-left:3px solid var(--conflict,#c0392b);background:rgba(192,57,43,.06)}
 .errbanner p{margin:0 0 6px}.errbanner ul{margin:0;padding-left:18px}
+
+/* the plan's scope: one line per choice, chosen explicitly */
+.scopebox { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px 10px; margin: 8px 0 10px; }
+.scopebox legend { padding: 0 4px; }
+.scopeopt { display: block; padding: 4px 0; cursor: pointer; }
+.scopeopt input:disabled + * { opacity: .55; }

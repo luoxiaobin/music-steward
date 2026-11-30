@@ -122,10 +122,10 @@ def test_plan_api_refuses_destination_inside_root(server, library):
     app, port = server
     ck = login(app, port)
     r = json.loads(req(port, "/api/plan", cookie=ck, method="POST", headers={"X-MLT": "1"},
-                       body=json.dumps({"root": str(library), "path": "", "dest": str(library / "out")}))[2])
+                       body=json.dumps({"root": str(library), "path": "", "scope": "collection", "dest": str(library / "out")}))[2])
     assert "overlaps the source root" in r["error"]
     r = json.loads(req(port, "/api/plan", cookie=ck, method="POST", headers={"X-MLT": "1"},
-                       body=json.dumps({"root": str(library), "path": "", "dest": ""}))[2])
+                       body=json.dumps({"root": str(library), "path": "", "scope": "collection", "dest": ""}))[2])
     assert "destination" in r["error"]
 
 

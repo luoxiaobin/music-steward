@@ -129,7 +129,7 @@ def test_the_server_answers_the_live_check_and_the_plan_refuses_a_network_addres
     r = json.loads(req(port, "/api/check_folder?path=smb%3A%2F%2F192.0.2.10%2Fmusic%2Fx", cookie=ck)[2])
     assert r["code"] in ("network_address", "network_address_mounted") and r["ok"] is False
     r = json.loads(req(port, "/api/plan", cookie=ck, method="POST", headers={"X-MLT": "1"},
-                       body=json.dumps({"root": str(library), "path": "", "dest": "//192.0.2.10/music/out"}))[2])
+                       body=json.dumps({"root": str(library), "path": "", "scope": "collection", "dest": "//192.0.2.10/music/out"}))[2])
     assert "network address" in r["error"]
 
 

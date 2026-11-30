@@ -31,6 +31,13 @@ All notable changes to Music Steward (formerly MP3LibraryTool). The format follo
   volume number wins over the tags' (own info named disc 2 in a folder of disc 5).
 
 ### Changed
+- **A plan says what it covers.** The plan screen asks: *the whole collection folder*, *this folder* or *the albums
+  ticked in the album list*, each with its number of accepted albums and files; **Build plan** stays off until one is
+  chosen, and if the albums change before it is built, it says so instead of planning a different number. It used to
+  take its scope from wherever the window was (*Scope: (whole root)*).
+- **The details pane belongs to the list beside it.** Changing the view, the collection folder or the album filter, or
+  following an Overview link, clears it — an album list filtered from the Overview was shown beside the details of an
+  unrelated track.
 - **One window per database.** Starting the app (or `music-steward serve`) while it is already open no longer opens
   a second copy that could start a scan or a copy at the same time as the first: the open window is brought to the
   front instead. A crash never leaves the app unable to start (the system releases the lock); command-line commands

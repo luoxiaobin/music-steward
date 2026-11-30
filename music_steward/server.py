@@ -431,10 +431,42 @@ class App:
         dest = chk.get("resolved") or dest
         row = con.execute("SELECT id FROM root WHERE path=?", (nfc(root),)).fetchone()
         try:
-            pid = plan.build(con, os.path.expanduser(dest), row["id"], nfc(body.get("path", "")))
+            path, ids = self._plan_scope(body)
+            # the owner confirmed a number of albums on screen: if the albums changed meanwhile, show the new number
+            if body.get("expect_albums") is not None and \
+                    plan.count(con, row["id"], path, ids)["albums"] != _int(body.get("expect_albums")):
+                return {"error": "the accepted albums in this scope changed since the count was shown; check it again"}
+            pid = plan.build(con, os.path.expanduser(dest), row["id"], path, ids)
         except plan.PlanError as e:
             return {"error": str(e)}
         return {"plan_id": pid}
+
+    @staticmethod
+    def _plan_scope(body) -> tuple[str, list | None]:
+        """What a plan covers is always said, never taken from where the window happens to be: the whole collection
+        folder, one folder in it, or the albums ticked in the list (review, 2026-11-30)."""
+        from .apply import plan
+        scope = body.get("scope")
+        if scope == "collection":
+            return "", None
+        if scope == "folder":
+            path = nfc(body.get("path", ""))
+            if not path:
+                raise plan.PlanError("choose a folder for the plan, or the whole collection folder")
+            return path, None
+        if scope == "selected":
+            ids = [i for i in (_int(x) for x in body.get("unit_ids") or []) if i]
+            if not ids:
+                raise plan.PlanError("no albums are selected")
+            return "", ids
+        raise plan.PlanError("say what the plan covers: the whole collection folder, a folder, or the selected albums")
+
+    def plan_scope_counts(self, con, root_id: int, path: str, ids: list[int]) -> dict:
+        from .apply import plan
+        out = {"collection": plan.count(con, root_id)}
+        out["folder"] = plan.count(con, root_id, path) if path else None
+        out["selected"] = plan.count(con, root_id, "", ids) if ids else None
+        return out
 
     def plan_view(self, con, plan_id) -> dict | None:
         from .apply import plan
@@ -829,6 +861,12 @@ def make_handler(app: App, port_ref: dict):
                                                    *((x["top"] or {}).get(k) for k in ("album", "artist")),
                                                    *((x.get("local") or {}).get(k) for k in ("album", "artist")))]
                     return self._json(us)
+                if u.path == "/api/plan_scope":
+                    rid = _int(q.get("root_id"))
+                    if not rid or not con.execute("SELECT 1 FROM root WHERE id=?", (rid,)).fetchone():
+                        return self._json({"error": "not found"}, 404)
+                    ids = [i for i in (_int(x) for x in (q.get("ids") or "").split(",") if x) if i]
+                    return self._json(app.plan_scope_counts(con, rid, nfc(q.get("path", "")), ids))
                 if u.path == "/api/plans":
                     return self._json([dict(r) for r in con.execute(
                         "SELECT id, created_at, dest_root, scope, summary_json FROM plan ORDER BY id DESC LIMIT 20")])

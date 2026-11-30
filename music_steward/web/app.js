@@ -63,7 +63,7 @@ async function loadState() {
   const pickable = st.roots.filter(r => r.root_id);
   if (pickable.length > 1) {          // more than one collection folder: a switcher (ADR 0004 §14); one at a time
     const sel = h("select", { id: "rootPick", "aria-label": "Collection folder", "data-no-translate": "",
-      onchange: e => { S.rootId = Number(e.target.value); S.path = ""; S.expanded = new Set([""]); S.filter = null; refreshAll(); } },
+      onchange: e => { S.rootId = Number(e.target.value); S.path = ""; S.expanded = new Set([""]); S.filter = null; clearDetails(); refreshAll(); } },
       pickable.map(r => h("option", { value: r.root_id, selected: r.root_id === S.rootId ? true : null },
         r.path + (r.available ? "" : "  ⚠"))));
     chip.classList.add("pick");
@@ -335,7 +335,7 @@ async function renderUnits(where, stale = () => false) {
       await refreshCenter();
     } }, label);
     selBar.replaceChildren(
-      h("label", { class: "small" }, "Show ", h("select", { onchange: e => { S.unitFilter = e.target.value; S.unitSel.clear(); refreshCenter(); } },
+      h("label", { class: "small" }, "Show ", h("select", { onchange: e => { S.unitFilter = e.target.value; clearDetails(); refreshCenter(); } },
         FILTERS.map(([v, l]) => h("option", { value: v, selected: v === f ? true : null },
           `${l} (${us.filter(u => matches(u, v)).length})`)))),
       h("label", { class: "small" }, h("input", { type: "checkbox", checked: S.titleOnly ? true : null,
@@ -846,6 +846,15 @@ function selectAlbum(a, tr) {
 }
 
 // ---------------------------------------------------------------- wiring
+// The details pane always belongs to the list beside it. Changing the view, the collection folder or the album filter,
+// or following an Overview link, clears it -- the review (2026-11-30) found the details of a track from an earlier
+// list beside a filtered album list, which reads as if they belonged together.
+function clearDetails() {
+  S.selected = null; S.selectedUnit = null;
+  if (S.unitSel) S.unitSel.clear();
+  document.getElementById("details").replaceChildren(h("p", { class: "muted" },
+    S.view === "albums" ? "Select an album to review it." : "Select a file or album to see its details."));
+}
 async function setFilter(k) {
   S.filter = k;
   renderFilters();
@@ -862,7 +871,7 @@ async function showInfoList(k) {
 async function refreshAll() { await loadState(); await renderTree(); await refreshCenter(); }
 
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", async () => {
-  S.view = b.dataset.view;
+  if (S.view !== b.dataset.view) { S.view = b.dataset.view; clearDetails(); }
   document.querySelectorAll("[data-view]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   await refreshCenter();
 }));
@@ -891,8 +900,8 @@ async function openOverview() {
     close();
     if (g.plans) return document.getElementById("planBtn").click();
     S.path = ""; S.expanded = new Set([""]);
-    if (g.files) { await setView("folders"); return setFilter(g.files); }
-    S.filter = null; S.unitFilter = g.albums; await setView("albums"); await refreshAll();
+    if (g.files) { await setView("folders"); clearDetails(); return setFilter(g.files); }
+    S.filter = null; S.unitFilter = g.albums; await setView("albums"); clearDetails(); await refreshAll();
   };
   const line = ln => h("li", {}, h("span", {}, ln.text), ln.go ? [" ", h("button", { type: "button", class: "linkbtn",
     onclick: () => go(ln.go) }, ln.go.plans ? "Plans →" : "Show →")] : null);
