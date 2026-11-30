@@ -7,6 +7,12 @@ All notable changes to Music Steward (formerly MP3LibraryTool). The format follo
 ## [Unreleased]
 
 ### Added
+- **Covers.** An album folder's image is copied as `cover.jpg` whatever its name when none is called `cover`,
+  `folder` or `front`: the one whose name says it (`封面.jpg`, `…-cover.jpg`), else the folder's only image. For accepted
+  albums with no image at all, **Fetch covers (N)** on the plan screen (or `music-steward covers`) looks up the front
+  cover of the accepted release — Cover Art Archive for MusicBrainz, Deezer for Deezer — and keeps it in the app's own
+  folder; the next plan copies it, Undo removes it, and Retire never counts it as an original. A release without a
+  cover is not asked again for 30 days. The first trial on a real collection copied no covers at all.
 - **The end-to-end trial** ([docs/TRIAL_E2E.md](docs/TRIAL_E2E.md)): `music-steward trial pick` chooses about 20
   albums from the database (nothing on disk is read) that together cover the hard cases — a clean album, garbled
   tags, a mainland compilation, APE and FLAC images with cue sheets, a multi-disc set, a folder of singles, surround

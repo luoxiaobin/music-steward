@@ -54,6 +54,11 @@ async function renderPlanBuilder(msg) {
     h("div", { class: "card" },
       h("h2", { class: "h2" }, "Collect accepted albums"),
       scopeBox,
+      counts.covers ? h("p", { class: "small" }, `${counts.covers} accepted albums have no cover image of their own. `,
+        h("button", { type: "button", class: "btn", style: "min-height:28px;padding:0 10px", onclick: fetchCovers },
+          `Fetch covers (${counts.covers})`), " ",
+        h("span", { class: "muted xsmall" }, "From Cover Art Archive (MusicBrainz) or Deezer, for the release each album was " +
+          "accepted as; kept in the app's own folder. Do it before building the plan.")) : null,
       h("p", { class: "muted small" }, "Building a plan changes nothing on disk; you see every file it would copy before you apply it."),
       h("div", { class: "field" }, h("label", { for: "destInput", class: "strong" }, "Destination"), input, chooseButton(input),
         h("button", { type: "button", class: "btn btn-primary", id: "buildPlanBtn", disabled: true, onclick: async () => {
@@ -76,6 +81,28 @@ async function renderPlanBuilder(msg) {
   ].filter(Boolean));
 }
 
+// covers are fetched as a job of their own, never while building or applying a plan (music_steward/covers.py)
+async function fetchCovers() {
+  const r = await post("/api/covers", { root: S.root.path });
+  if (r.error) return tell(r.error);
+  clearTimeout(P.poll);
+  const tick = async () => {
+    const st = await api("/api/job");
+    if (st.scan && st.scan.running) {
+      document.getElementById("planPage").querySelector(".scopebox")?.after(h("p", { class: "muted small", id: "coverProgress" },
+        `Fetching covers: ${st.scan.done || 0} of ${st.scan.total || "?"}…`));
+      document.querySelectorAll("#coverProgress").forEach((el, i, all) => { if (i < all.length - 1) el.remove(); });
+      P.poll = setTimeout(tick, 1000);
+      return;
+    }
+    const res = (st.scan && st.scan.result) || {};
+    await renderPlanBuilder();
+    if (res.status === "error") tell(res.abort_reason);
+    else tell(`Covers fetched: ${res.fetched || 0}. No cover found: ${res.no_cover || 0}.`);
+  };
+  P.poll = setTimeout(tick, 500);
+}
+
 function tagDiff(it) {
   const t = it.tags || {}, cur = it.current_tags || {};
   const keys = ["title", "artist", "album", "albumartist", "track", "disc", "date"];
@@ -91,7 +118,8 @@ async function renderPlan(id) {
   const dups = items.filter(i => i.status === "duplicate_source");
   const audio = ok.filter(i => i.kind === "audio" || i.kind === "split"),
         side = items.filter(i => i.kind !== "audio" && i.kind !== "split");
-  const sideLabel = i => i.kind === "lrc" ? "Follows its track" : i.kind === "cue" ? "Rewritten: file name + titles" : i.kind === "cue_new" ? "New: album cue sheet" : "Linked";
+  const sideLabel = i => i.kind === "lrc" ? "Follows its track" : i.kind === "cue" ? "Rewritten: file name + titles" : i.kind === "cue_new" ? "New: album cue sheet"
+    : i.kind === "cover" ? "Cover fetched from the catalogue" : "Linked";
   const lastRun = p.runs[p.runs.length - 1];
   const applied = lastRun && !lastRun.undone_at;
   const job = st.scan || {};

@@ -19,6 +19,19 @@ from pathlib import Path
 from .naming import album_dir, collision_key, safe_component, track_name
 
 COVER = re.compile(r"^(cover|folder|front|albumart)([ _-]?(large|front))?\.(jpe?g|png)$", re.I)
+# an image whose name says it is the front, when no file has one of the names above ("封面.jpg", "xx-cover.jpg")
+COVERISH = re.compile(r"cover|front|folder|封面|正面", re.I)
+IMAGE_EXT = re.compile(r"\.(jpe?g|png)$", re.I)
+
+
+def own_cover(images: list[str]) -> str | None:
+    """Which of a folder's images is the album's cover when none has a cover name: the one whose name says so, or
+    the only image there is. The first trial copied no covers: its folders' images had other names."""
+    imgs = [i for i in images if IMAGE_EXT.search(i)]
+    named = [i for i in imgs if COVERISH.search(i.rsplit("/", 1)[-1])]
+    if len(named) == 1:
+        return named[0]
+    return imgs[0] if len(imgs) == 1 else None
 
 
 def _tags_for(c, t, kind) -> dict:
@@ -407,8 +420,10 @@ def build(con: sqlite3.Connection, dest_root: str, root_id: int, scope: str = ""
                               "tags": {"generated_text": text}, "size": mine[0]["size"], "mtime": mine[0]["mtime"]})
         # side files that live next to the unit's audio
         folders = {f.rsplit("/", 1)[0] if "/" in f else "" for f in new_stem_of}
+        has_cover = False
         for folder in sorted(folders):  # deterministic: CD 1 before CD 2
             prefix = f"{folder}/" if folder else ""
+            others = {}
             for s in con.execute("SELECT * FROM file WHERE root_id=? AND removed_at IS NULL AND kind IN ('lrc','image') "
                                  "AND relpath >= ? AND relpath < ?", (root_id, prefix, prefix + "￿")):
                 if "/" in s["relpath"][len(prefix):]:
@@ -420,11 +435,31 @@ def build(con: sqlite3.Connection, dest_root: str, root_id: int, scope: str = ""
                     dest_rel = new_stem_of[stem] + ".lrc"
                 elif s["kind"] == "image" and u["kind"] in ("album", "cue") and COVER.match(s["relpath"].rsplit("/", 1)[-1]):
                     dest_rel = f"{adir}/{safe_component(s['relpath'].rsplit('/', 1)[-1])}"
+                    has_cover = True
                 else:
+                    if s["kind"] == "image":
+                        others[s["relpath"]] = s
                     continue
                 items.append({"unit_id": u["id"], "file_id": s["id"], "kind": s["kind"],
                               "src": os.path.join(root_path, s["fs_relpath"]), "dest_rel": dest_rel,
                               "codec": None, "tags": {}, "size": s["size"], "mtime": s["mtime_ns"]})
+            pick = own_cover(sorted(others)) if u["kind"] in ("album", "cue") and not has_cover else None
+            if pick:                                   # copied under a name every player looks for
+                s = others[pick]
+                items.append({"unit_id": u["id"], "file_id": s["id"], "kind": "image",
+                              "src": os.path.join(root_path, s["fs_relpath"]),
+                              "dest_rel": f"{adir}/cover{os.path.splitext(pick)[1].lower().replace('.jpeg', '.jpg')}",
+                              "codec": None, "tags": {}, "size": s["size"], "mtime": s["mtime_ns"]})
+                has_cover = True
+        if u["kind"] in ("album", "cue") and not has_cover and (c.get("source") or "") != "Local":
+            from .. import covers
+            got = covers.path_for(c.get("source"), c.get("album_id"))
+            mine = next((it for it in items if it["unit_id"] == u["id"] and it["kind"] in ("audio", "split")), None)
+            if got and mine:                           # fetched earlier by Fetch covers; kept in the app's own folder
+                st = got.stat()
+                items.append({"unit_id": u["id"], "file_id": mine["file_id"], "kind": "cover", "src": str(got),
+                              "dest_rel": f"{adir}/cover{got.suffix}", "codec": None,
+                              "tags": {"cover_source": c.get("source")}, "size": st.st_size, "mtime": st.st_mtime_ns})
     items, dropped = _dedupe_images(items)
     dup_units = _identical_albums(items)
     # conflicts (an album skipped as an identical duplicate does not count)

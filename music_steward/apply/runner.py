@@ -44,7 +44,8 @@ def sources_moved(con: sqlite3.Connection, p: dict) -> bool:
     if row is None:
         return True
     top = row["path"].rstrip("/") + "/"
-    return any(not it["src"].startswith(top) for it in p["items"] if it["status"] == "ok")
+    # a fetched cover comes from the app's own covers folder, not from the collection (music_steward/covers.py)
+    return any(not it["src"].startswith(top) for it in p["items"] if it["status"] == "ok" and it["kind"] != "cover")
 
 
 def journal_dir() -> Path:

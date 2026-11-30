@@ -124,7 +124,17 @@ your collection — on a local or external disk for now. Check the naming defaul
 ([what they do](CONFIGURATION.md#naming-defaults)): names in Simplified Chinese, the original release year, a cue sheet
 for every album.
 
-Click **Review plan → Build plan**. Building a plan writes nothing. The plan screen shows:
+Click **Review plan**, choose what the plan covers (the whole collection folder, this folder, or the albums you
+ticked; each shows its number of albums), then **Build plan**. Building a plan writes nothing.
+
+**Covers.** An album folder's cover is copied whatever its name: a file called `cover`, `folder` or `front`, else the
+image whose name says it (`封面.jpg`, `…-cover.jpg`), else the folder's only image — copied as `cover.jpg`, a name
+every player looks for. If accepted albums have no image at all, the plan screen offers **Fetch covers (N)**: it
+looks up the front cover of the release each album was accepted as (Cover Art Archive for MusicBrainz, Deezer for
+Deezer; own info has no release), keeps them in the app's own folder, and the plan you build next copies them as
+`cover.jpg`. From the command line: `music-steward covers` (`--trial` for the trial set).
+
+The plan screen shows:
 
 * **Result preview** — the destination as a folder tree (Artist / Album / files);
 * **Done for you** — what your naming rules changed (artist names unified, Simplified, original years, duplicate

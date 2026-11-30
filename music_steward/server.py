@@ -353,6 +353,12 @@ class App:
                 elif kind == "recognize_unit":
                     from .recognize import queue
                     res = {"status": "complete", **queue.run(self.db_path, [int(path)], progress=prog)}
+                elif kind == "covers":
+                    from . import covers
+                    rid = con.execute("SELECT id FROM root WHERE path=?", (nfc(root),)).fetchone()["id"]
+                    res = {"status": "complete", **covers.fetch(con, rid, progress=prog, stop=self._stop)}
+                    if self._stop.is_set():
+                        res.update(status="stopped", abort_reason="stopped by you (Fetch covers continues)")
                 elif kind == "recognize":
                     from .recognize import queue, units
                     rid = con.execute("SELECT id FROM root WHERE path=?", (nfc(root),)).fetchone()["id"]
@@ -466,6 +472,8 @@ class App:
         out = {"collection": plan.count(con, root_id)}
         out["folder"] = plan.count(con, root_id, path) if path else None
         out["selected"] = plan.count(con, root_id, "", ids) if ids else None
+        from . import covers
+        out["covers"] = len(covers.wanted(con, root_id))        # albums a Fetch covers would look for
         return out
 
     def plan_view(self, con, plan_id) -> dict | None:
@@ -477,6 +485,9 @@ class App:
             f = con.execute("SELECT tags_json, tag_issues_json, relpath FROM file WHERE id=?", (it["file_id"],)).fetchone()
             it["current_tags"] = json.loads(f["tags_json"] or "{}") if f else {}
             it["src_rel"] = f["relpath"] if f else it["src"]
+            if it["kind"] == "cover":           # fetched, not one of the collection's files
+                it["src_rel"] = f"cover from {(it.get('tags') or {}).get('cover_source') or 'the catalogue'}"
+                it["current_tags"] = {}
         probe_dir = Path(p["dest_root"])
         while not probe_dir.exists() and probe_dir != probe_dir.parent:
             probe_dir = probe_dir.parent
@@ -951,6 +962,8 @@ def make_handler(app: App, port_ref: dict):
             if u.path in ("/api/apply", "/api/undo", "/api/resume", "/api/retry"):
                 kind = u.path.rsplit("/", 1)[1]
                 return self._json(app.start_job(kind, "", str(body.get("id", ""))))
+            if u.path == "/api/covers":       # reads only the database; writes only to the app's own covers folder
+                return self._json(app.start_job("covers", str(body.get("root", ""))))
             if u.path in ("/api/archive", "/api/delete"):
                 kind = u.path.rsplit("/", 1)[1]
                 extra = ({"target": str(body.get("target", ""))} if kind == "archive" else
