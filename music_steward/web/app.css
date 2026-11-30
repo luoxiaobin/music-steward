@@ -207,3 +207,9 @@ body.resizing{cursor:col-resize;user-select:none}
 .scopebox legend { padding: 0 4px; }
 .scopeopt { display: block; padding: 4px 0; cursor: pointer; }
 .scopeopt input:disabled + * { opacity: .55; }
+
+/* the home screen (Overview): the next steps first, one per row, the first one primary */
+.homenext-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.homenext{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:8px 0;border-top:1px solid var(--line2)}
+.homenext:first-child{border-top:0}
+.card.homenext{border-color:var(--accent, #2D5BD7)}

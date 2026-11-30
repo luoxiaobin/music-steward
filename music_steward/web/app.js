@@ -264,15 +264,19 @@ async function renderUnits(where, stale = () => false) {
   note.replaceChildren(Object.entries(counts).map(([k, n]) => `${n} ${k.replace("_", " ")}`).join(" · "));
   const nLikely = us.filter(u => !u.decision && u.confidence === "likely" && u.presence === "here").length;
   const nReady = us.filter(u => !u.decision && u.confidence === "ready" && u.presence === "here").length;
-  if (nLikely + nReady) note.append(" ", h("button", { type: "button", class: "btn", style: "min-height:28px;padding:0 10px;margin-left:6px",
-    onclick: async () => {
-      if (!await ask(`Accept the top candidate for ${nReady} Ready and ${nLikely} Likely albums in this folder? ` +
+  // Ready apart from Likely: Ready is confirmed by the audio and is accepted in one go; Likely is a close match the audio
+  // did not confirm, so it gets its own list to look through first (review, 2026-11-30)
+  const smallBtn = (label, onclick) => h("button", { type: "button", class: "btn", style: "min-height:28px;padding:0 10px;margin-left:6px", onclick }, label);
+  if (nReady) note.append(" ", smallBtn(`Accept all Ready (${nReady})`, async () => {
+    if (!await ask(`Accept the top match for ${nReady} Ready albums in this folder? Their audio fingerprints confirm it. ` +
                    "Nothing is copied until you apply a plan; each decision can be undone.")) return;
-      const r = await post2("/api/bulk_accept", { root: S.root.path, path: S.path, confidences: ["ready", "likely"],
-                                                   only_ids: S.listQ ? us.map(u => u.id) : null });
-      if (r.error) tell(r.error);
-      await refreshCenter();
-    } }, `Accept all Ready + Likely (${nReady + nLikely})`));
+    const r = await post2("/api/bulk_accept", { root: S.root.path, path: S.path, confidences: ["ready"],
+                                                 only_ids: S.listQ ? us.map(u => u.id) : null });
+    if (r.error) tell(r.error);
+    await refreshCenter();
+  }));
+  if (nLikely && S.unitFilter !== "likely") note.append(" ", smallBtn(`Review Likely (${nLikely}) →`, () => {
+    S.unitFilter = "likely"; clearDetails(); refreshCenter(); }));
   // ---- folder-wide actions on undecided albums ----
   const und = us.filter(u => !u.decision && u.status === "done" && u.presence === "here");   // as the server counts
   const nNoLocal = und.filter(u => ["no_match", "weak"].includes(u.confidence) && !u.local).length;
@@ -305,7 +309,7 @@ async function renderUnits(where, stale = () => false) {
   const FILTERS = [["all", "All"], ["undecided", "Undecided"], ["likely", "Likely"], ["needs_review", "Needs review"],
                    ["weak", "Weak"], ["no_match", "No match"], ["accept", "Accepted"], ["skip", "Skipped"],
                    // the groups the Overview counts (and links to)
-                   ["ready_likely", "Ready + Likely"], ["no_match_weak", "No match + Weak"], ["not_found", "Not found"],
+                   ["ready", "Ready"], ["no_match_weak", "No match + Weak"], ["not_found", "Not found"],
                    // the thin slice of docs/TRIAL_E2E.md (music-steward trial pick)
                    ...(us.some(u => u.trial) ? [["trial", "Trial set"]] : [])];
   const f = S.unitFilter || "all";
@@ -314,13 +318,24 @@ async function renderUnits(where, stale = () => false) {
   const matches = (u, v) => v === "all" || (v === "undecided" ? !u.decision
     : v === "not_found" ? u.presence === "not_found"
     : v === "trial" ? !!u.trial
-    : v === "ready_likely" ? undecided(u) && ["ready", "likely"].includes(u.confidence)
+    : v === "ready" || v === "likely" ? undecided(u) && u.confidence === v
     : v === "no_match_weak" ? undecided(u) && ["no_match", "weak"].includes(u.confidence)
     : statusOf(u) === v);
   const match = u => matches(u, f);
   const shown = us.filter(u => match(u) &&
                                (!S.titleOnly || (u.evidence && u.evidence.title_agrees)));
   S.shownIds = shown.map(u => u.id);
+  // the Likely list: look through it (each album opens with its track mapping), then accept what is listed
+  const likelyShown = f === "likely" ? shown.filter(u => undecided(u) && u.confidence === "likely") : [];
+  if (likelyShown.length) note.append(" ", smallBtn(`Accept these ${likelyShown.length} Likely albums…`, async () => {
+    if (!await ask(`Accept the top match for the ${likelyShown.length} Likely albums listed? They are close matches the ` +
+                   "audio did not confirm: open a few first and check the track mapping. Nothing is copied until you " +
+                   "apply a plan; each decision can be undone.", "Accept")) return;
+    const r = await post2("/api/bulk_accept", { root: S.root.path, path: S.path, confidences: ["likely"],
+                                                 only_ids: likelyShown.map(u => u.id) });
+    if (r.error) tell(r.error);
+    await refreshCenter();
+  }));
   S.unitsById = Object.fromEntries(us.map(u => [u.id, u]));
   const titleDiffers = u => !!(u.top && u.evidence && !u.evidence.title_agrees);
   const selBar = h("div", { class: "selbar" });
@@ -871,6 +886,7 @@ async function showInfoList(k) {
 async function refreshAll() { await loadState(); await renderTree(); await refreshCenter(); }
 
 document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", async () => {
+  showPage("review");
   if (S.view !== b.dataset.view) { S.view = b.dataset.view; clearDetails(); }
   document.querySelectorAll("[data-view]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   await refreshCenter();
@@ -887,34 +903,55 @@ document.getElementById("recognizeBtn").addEventListener("click", async () => {
 (async () => {
   try { const st = await api("/api/settings"); await setLanguage(st.settings.language.value); } catch (e) { /* English */ }
   await refreshAll();
+  if (S.rootId) await openOverview();        // a returning owner starts from "what to do next"
 })().catch(e => { document.getElementById("tableTitle").textContent = "Error: " + e.message; });
 
 
 // ---------------------------------------------------------------- overview (music_steward/report.py)
-// Where this collection folder stands, and what is left to do. Read-only; each line leads to where you act on it.
+// The home screen: where this collection folder stands and what to do next. The app opens on it -- a returning owner's
+// first question is "what now?", and the folder tree of 142,000 files does not answer it (review, 2026-11-30). Each
+// line leads into the workspace (folders and albums), already filtered. Read-only.
 async function openOverview() {
-  if (!S.rootId) return tell("No collection folder yet. Add one in Settings → Collection folders.");
-  const o = await api(`/api/report?root_id=${S.rootId}`);
-  const close = () => { dlg.close(); dlg.remove(); };
+  showPage("home");
+  const page = document.getElementById("homePage");
+  const toWorkspace = h("button", { type: "button", class: "btn", onclick: () => showPage("review") }, "Folders and albums →");
+  if (!S.rootId) {
+    page.replaceChildren(h("div", { class: "plan-head" }, h("h1", {}, "Overview"), toWorkspace),
+      h("div", { class: "card" }, h("p", {}, "No collection folder yet. Add one in Settings → Collection folders.")));
+    return;
+  }
+  const [o, job] = await Promise.all([api(`/api/report?root_id=${S.rootId}`), api("/api/job")]);
   const go = async g => {
-    close();
     if (g.plans) return document.getElementById("planBtn").click();
+    showPage("review");
     S.path = ""; S.expanded = new Set([""]);
     if (g.files) { await setView("folders"); clearDetails(); return setFilter(g.files); }
     S.filter = null; S.unitFilter = g.albums; await setView("albums"); clearDetails(); await refreshAll();
   };
-  const line = ln => h("li", {}, h("span", {}, ln.text), ln.go ? [" ", h("button", { type: "button", class: "linkbtn",
-    onclick: () => go(ln.go) }, ln.go.plans ? "Plans →" : "Show →")] : null);
-  const dlg = h("dialog", { class: "appdialog settings" },
-    h("h2", { class: "h2" }, "Overview"),
+  const action = (ln, primary) => ln.go ? h("button", { type: "button", class: primary ? "btn btn-primary" : "linkbtn",
+      onclick: () => go(ln.go) }, ln.go.plans ? "Plans →" : "Show →")
+    : ln.key === "recognize" ? h("button", { type: "button", class: "btn btn-primary",
+      onclick: () => { showPage("review"); document.getElementById("recognizeBtn").click(); } }, "Recognize folder")
+    : null;
+  const line = ln => h("li", {}, h("span", {}, ln.text), ln.go ? [" ", action(ln, false)] : null);
+  const j = job.scan || {};
+  const running = j.running ? h("div", { class: "card homenext" },
+    h("p", {}, j.total ? `A job is running (${j.kind}): ${j.done} of ${j.total} done.` : `A job is running (${j.kind}).`),
+    h("button", { type: "button", class: "btn", onclick: () => showPage("review") }, "Show its progress")) : null;
+  page.replaceChildren(...[
+    h("div", { class: "plan-head" }, h("h1", {}, "Overview"), toWorkspace),
     h("p", { class: "mono xsmall", "data-no-translate": "" }, o.root),
-    o.next.length ? h("section", {}, h("h3", {}, "Next"), h("ul", { class: "overview next" }, o.next.map(line))) : null,
-    ...o.sections.filter(s => s.lines.length).map(s => h("section", {}, h("h3", {}, s.title), h("ul", { class: "overview" }, s.lines.map(line)))),
+    running,
+    o.next.length
+      ? h("section", { class: "card" }, h("h2", { class: "h2" }, "Next"),
+          h("ol", { class: "homenext-list" }, o.next.map((ln, i) => h("li", { class: "homenext" },
+            h("span", {}, ln.text), action(ln, i === 0)))))
+      : h("section", { class: "card" }, h("h2", { class: "h2" }, "Next"),
+          h("p", {}, "Nothing is waiting for you in this collection folder.")),
+    h("div", { class: "cards" }, ...o.sections.filter(sec => sec.lines.length).map(sec =>
+      h("section", { class: "card" }, h("h3", {}, sec.title), h("ul", { class: "overview" }, sec.lines.map(line))))),
     h("p", { class: "muted xsmall" }, "Read-only: nothing is changed by looking. The command line has the same: music-steward report"),
-    h("div", { class: "btnrow" }, h("button", { type: "button", class: "btn btn-primary", onclick: close }, "Close")));
-  dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
-  document.body.append(dlg);
-  dlg.showModal();
+  ].filter(Boolean));
 }
 document.getElementById("overviewBtn").addEventListener("click", openOverview);
 
@@ -1345,6 +1382,7 @@ async function setView(v) {
 }
 async function openResult(r) {
   closeSearch();
+  showPage("review");
   if (r.kind === "folder") { await goFolder(r.folder); return; }
   if (r.kind === "album") {
     await setView("albums"); await goFolder(r.folder);

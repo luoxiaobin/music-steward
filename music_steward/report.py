@@ -32,7 +32,8 @@ TEXT = {
     "not_recognized": "{n} not recognized yet",
     "rec_errors": "{n} could not be recognized (error)",
     "undecided": "{n} waiting for your decision",
-    "ready_likely": "{n} of them Ready or Likely (can be accepted together)",
+    "ready": "{n} of them Ready: their audio confirms the match",
+    "likely": "{n} of them Likely: a close match the audio did not confirm",
     "needs_review": "{n} of them need a closer look (Needs review)",
     "no_match": "{n} of them have no real match (No match or Weak)",
     "accepted": "{n} accepted",
@@ -54,7 +55,8 @@ TEXT = {
 
 # the same facts under "Next", where they stand alone ("213 of them have no real match" needs the line above it)
 NEXT_TEXT = {
-    "ready_likely": "{n} albums waiting for you are Ready or Likely (accept them together)",
+    "ready": "{n} albums waiting for you are Ready: their audio confirms the match (accept them together)",
+    "likely": "{n} albums waiting for you are Likely: look at a few, then accept them",
     "needs_review": "{n} albums waiting for you need a closer look (Needs review)",
     "no_match": "{n} albums waiting for you have no real match (No match or Weak)",
 }
@@ -133,7 +135,10 @@ def overview(con: sqlite3.Connection, root_id: int, inventory: dict | None = Non
             ("not_recognized", c(lambda u: u["status"] in ("queued", "running"), here), None),
             ("rec_errors", c(lambda u: u["status"] == "error", here), None),
             ("undecided", len(und), {"albums": "undecided"}),
-            ("ready_likely", c(lambda u: u["confidence"] in ("ready", "likely"), und), {"albums": "ready_likely"}),
+            # apart: Ready is confirmed by the audio, Likely is not (review, 2026-11-30; the first trial accepted
+            # Likely albums under another album's name)
+            ("ready", c(lambda u: u["confidence"] == "ready", und), {"albums": "ready"}),
+            ("likely", c(lambda u: u["confidence"] == "likely", und), {"albums": "likely"}),
             ("needs_review", c(lambda u: u["confidence"] == "needs_review", und), {"albums": "needs_review"}),
             ("no_match", c(lambda u: u["confidence"] in ("no_match", "weak"), und), {"albums": "no_match_weak"}),
             ("accepted", len(acc), {"albums": "accept"}),
@@ -172,7 +177,7 @@ def overview(con: sqlite3.Connection, root_id: int, inventory: dict | None = Non
     # what to do next, in the order of the journey
     nxt = []
     by_key = {ln["key"]: ln for sec in (lines_inv, lines_rec, lines_copy) for ln in sec}
-    for key in ("never_scanned", "rec_errors", "copy_unfinished", "copy_failed", "flagged", "ready_likely",
+    for key in ("never_scanned", "rec_errors", "copy_unfinished", "copy_failed", "flagged", "ready", "likely",
                 "needs_review", "no_match", "not_copied"):
         if key in by_key and (by_key[key]["n"] is None or by_key[key]["n"]):
             ln = dict(by_key[key])

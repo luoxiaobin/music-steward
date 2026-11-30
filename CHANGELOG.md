@@ -31,6 +31,12 @@ All notable changes to Music Steward (formerly MP3LibraryTool). The format follo
   volume number wins over the tags' (own info named disc 2 in a folder of disc 5).
 
 ### Changed
+- **The app opens on the Overview**: what to do next, the first step highlighted, each with **Show →** into the folders
+  and albums already filtered; **Folders and albums →** (or Folders / Albums) opens the workspace as you left it. A
+  running job is shown at the top. The Overview was a dialog behind a button.
+- **Ready apart from Likely.** *Accept all Ready + Likely* is now **Accept all Ready** (the audio confirms the match)
+  and **Review Likely (N) →**, a list of the close matches the audio did not confirm, with **Accept these N Likely
+  albums…** once you have looked. The Overview counts them apart, Ready first.
 - **A plan says what it covers.** The plan screen asks: *the whole collection folder*, *this folder* or *the albums
   ticked in the album list*, each with its number of accepted albums and files; **Build plan** stays off until one is
   chosen, and if the albums change before it is built, it says so instead of planning a different number. It used to

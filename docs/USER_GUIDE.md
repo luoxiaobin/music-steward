@@ -90,7 +90,9 @@ its own disc number; they go into one album folder.
 
 ## 5. Review many albums quickly
 
-* **Accept all Ready + Likely** accepts the top match of those albums in the folder.
+* **Accept all Ready** accepts the top match of the folder's Ready albums: their audio fingerprints confirm it.
+* **Review Likely (N) →** lists the Likely albums: close matches the audio did not confirm. Open a few and check the
+  track mapping; then **Accept these N Likely albums…** accepts exactly the ones listed.
 * **Show** filters the list by status; **only where the album title agrees** narrows it further. Tick albums (or the
   header box for all shown) and use **Accept top match**, **Use own info**, **Skip** or **Clear decision**. If any
   ticked album's match has a different title, the app offers to accept only the ones that agree.
@@ -210,16 +212,18 @@ If a scan no longer finds any of an album's files (the folder was moved or delet
 **Not found**. Nothing is lost: its decision, matches and edits stay, plans leave it out, and the notice clears by itself
 if the files come back. If they are gone for good, open the album and press **Remove…**, or use **Remove not-found
 albums (N)…** above the album list for a whole folder. This removes only the app's record of the album; no file is
-touched, and the History keeps its name. Folder-wide buttons such as *Accept all Ready + Likely* never decide for a
+touched, and the History keeps its name. Folder-wide buttons such as *Accept all Ready* never decide for a
 not-found album.
 
 ## 14. Where things stand: Overview
 
-**Overview** (in the header) answers "how far am I, and what is next?" for the collection folder you are looking at:
+The app opens on the **Overview** (also in the header). It answers "how far am I, and what is next?" for the
+collection folder you are looking at:
 how many files and which problems, how many albums are found, waiting for you, accepted or skipped, how many accepted
 albums are copied and verified and how many are not yet, and what was done with the originals. **Next** lists what to
 do first: a copy to resume, failed files to retry, albums whose audio changed, albums to review, accepted albums to
-copy. **Show →** takes you to them. Looking changes nothing. From the command line: `music-steward report`.
+copy, the first of them highlighted. **Show →** opens the folders and albums already filtered to them, and **Folders
+and albums →** opens them as you left them. Looking changes nothing. From the command line: `music-steward report`.
 
 ## 15. History
 
