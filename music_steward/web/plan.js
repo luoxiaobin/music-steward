@@ -23,8 +23,25 @@ async function renderPlanBuilder(msg) {
   const input = h("input", { type: "text", id: "destInput", value: st.dest || saved, "aria-label": "Destination folder",
                              placeholder: "/Users/you/Music/Organized  (outside your collection)" });
   const plans = await api("/api/plans");
-  const scope = S.path || "(whole root)";
-  const dchk = folderCheck(input, "destination", s => { const b = document.getElementById("buildPlanBtn"); if (b) b.disabled = s.level === "error"; });
+  // what the plan covers is always chosen here, with its count -- never taken from where the window happens to be
+  // (review 2026-11-30: arriving from an Overview link, "Scope: (whole root)" took the whole collection folder)
+  const sel = [...(S.unitSel || [])];
+  const counts = await api(`/api/plan_scope?root_id=${S.rootId}&path=${encodeURIComponent(S.path || "")}&ids=${sel.join(",")}`);
+  const choice = { scope: null, n: 0 };
+  let destOk = true;
+  const canBuild = () => { const b = document.getElementById("buildPlanBtn"); if (b) b.disabled = !destOk || !choice.scope || !choice.n; };
+  const albums = c => `${c.albums.toLocaleString()} accepted albums · ${c.files.toLocaleString()} files`;
+  const option = (scope, label, c, place) => c && h("label", { class: "scopeopt" },
+    h("input", { type: "radio", name: "planScope", value: scope, disabled: c.albums ? null : true,
+                 onchange: () => { choice.scope = scope; choice.n = c.albums; canBuild(); } }),
+    " ", h("span", { class: "strong" }, label), place ? [" ", h("span", { class: "mono small", "data-no-translate": "" }, place)] : null,
+    " — ", h("span", {}, albums(c)),
+    c.left_out ? [" ", h("span", { class: "muted small" }, `(${c.left_out} left out: their audio changed since you decided)`)] : null);
+  const scopeBox = h("fieldset", { class: "scopebox" }, h("legend", { class: "strong" }, "What the plan covers"),
+    option("collection", "The whole collection folder", counts.collection, S.root && S.root.path),
+    option("folder", "This folder", counts.folder, S.path),
+    option("selected", "The albums ticked in the album list", counts.selected, ""));
+  const dchk = folderCheck(input, "destination", s => { destOk = s.level !== "error"; canBuild(); });
   const page = document.getElementById("planPage");
   page.replaceChildren(...[
     h("div", { class: "plan-head" },
@@ -32,12 +49,14 @@ async function renderPlanBuilder(msg) {
       h("h1", {}, "New plan")),
     h("div", { class: "card" },
       h("h2", { class: "h2" }, "Collect accepted albums"),
-      h("p", { class: "muted small" }, `Scope: ${scope}. Every album you accepted in this folder becomes part of the plan. ` +
-        "Building a plan changes nothing on disk."),
+      scopeBox,
+      h("p", { class: "muted small" }, "Building a plan changes nothing on disk; you see every file it would copy before you apply it."),
       h("div", { class: "field" }, h("label", { for: "destInput", class: "strong" }, "Destination"), input, chooseButton(input),
-        h("button", { type: "button", class: "btn btn-primary", id: "buildPlanBtn", onclick: async () => {
+        h("button", { type: "button", class: "btn btn-primary", id: "buildPlanBtn", disabled: true, onclick: async () => {
+          if (!choice.scope) return;
           try { localStorage.setItem("mlt.dest", input.value); } catch (e) { /* ignore */ }
-          const r = await post("/api/plan", { root: S.root.path, path: S.path, dest: input.value });
+          const r = await post("/api/plan", { root: S.root.path, path: S.path, dest: input.value, scope: choice.scope,
+                                              unit_ids: choice.scope === "selected" ? sel : undefined, expect_albums: choice.n });
           if (r.error) return renderPlanBuilder(r.error);
           P.planId = r.plan_id; renderPlan(r.plan_id);
         } }, "Build plan")),
