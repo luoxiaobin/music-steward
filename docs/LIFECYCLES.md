@@ -196,7 +196,7 @@ Stopped → Complete* with some albums *kept* when their checks fail. Neither ch
   disk is touched). Removal is recorded in the history. If the files return later, a scan finds them as a new album.
   As built: each album is checked again when removed (still not found, not set aside, the collection folder
   connected, no job running); the request must name the albums and carry the confirmation; folder-wide bulk actions
-  (Accept all Ready + Likely, own info, Skip) leave not-found albums as they are.
+  (Accept all Ready, own info, Skip) leave not-found albums as they are.
 
 ## Open questions
 

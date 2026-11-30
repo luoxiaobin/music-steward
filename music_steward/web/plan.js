@@ -4,8 +4,11 @@
 const P = { planId: null, poll: null };
 
 function showPage(name) {
-  document.getElementById("reviewPage").hidden = name !== "review";
-  document.getElementById("planPage").hidden = name !== "plan";
+  for (const [id, n] of [["reviewPage", "review"], ["planPage", "plan"], ["homePage", "home"]]) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = name !== n;
+  }
+  document.getElementById("overviewBtn")?.setAttribute("aria-pressed", String(name === "home"));
 }
 async function openPlans(planId) {
   showPage("plan");
