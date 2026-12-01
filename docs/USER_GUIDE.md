@@ -124,7 +124,17 @@ your collection — on a local or external disk for now. Check the naming defaul
 ([what they do](CONFIGURATION.md#naming-defaults)): names in Simplified Chinese, the original release year, a cue sheet
 for every album.
 
-Click **Review plan → Build plan**. Building a plan writes nothing. The plan screen shows:
+Click **Review plan**, choose what the plan covers (the whole collection folder, this folder, or the albums you
+ticked; each shows its number of albums), then **Build plan**. Building a plan writes nothing.
+
+**Covers.** An album folder's cover is copied whatever its name: a file called `cover`, `folder` or `front`, else the
+image whose name says it (`封面.jpg`, `…-cover.jpg`), else the folder's only image — copied as `cover.jpg`, a name
+every player looks for. If accepted albums have no image at all, the plan screen offers **Fetch covers (N)**: it
+looks up the front cover of the release each album was accepted as (Cover Art Archive for MusicBrainz, Deezer for
+Deezer; own info has no release), keeps them in the app's own folder, and the plan you build next copies them as
+`cover.jpg`. From the command line: `music-steward covers` (`--trial` for the trial set).
+
+The plan screen shows:
 
 * **Result preview** — the destination as a folder tree (Artist / Album / files);
 * **Done for you** — what your naming rules changed (artist names unified, Simplified, original years, duplicate
@@ -159,7 +169,10 @@ A copy of a big collection means two collections. Once you have played the organ
 Steward can **set the originals aside** so you end up with one organized library. It is off until you allow it:
 **Settings → Retiring originals → Allow for <your collection folder>**.
 
-**Retire originals.** On the plan screen, next to the run, press **Retire originals…**. The app re-checks every album
+All of this is on its own page, **Originals** (in the header once a copy has been made and verified, and from the
+plan screen's *Copied and verified → Originals →*). Nothing on it is needed to organize your music.
+
+**Retire originals.** On the **Originals** page, under *Copies made and verified*, press **Retire originals…** next to the copy. The app re-checks every album
 first and lists what can be set aside and what stays (with the reason): an album is set aside only if all its files
 were copied, the organized copy is still there with *identical audio* (retagging it is fine), and the original has
 not changed since. You tick a box that says the organized copy becomes your only finished copy — *keep your own
@@ -175,9 +188,9 @@ listing every file with its original path and its organized copy, so you can res
 
 | | |
 |---|---|
-| **Restore** | On the plan screen, under **Originals set aside**, press **Restore originals**: every file goes back to where it was. Anything that has appeared at an original place since is left alone and reported; nothing is overwritten. |
-| **Archive** | Press **Archive…** and choose a folder on a backup drive or share (never inside your collection). Every parked file is copied with its README and manifest, checked by SHA-256 and never overwritten. You can stop and continue. The card then says *verified* and keeps checking that the archive is still all there. The parked originals stay. |
-| **Delete** | Press **Delete…** to free the space. **It cannot be undone.** The app repeats every check first (the organized copy's audio is intact; each parked file is exactly the one set aside), shows what the organized copy does *not* carry (original tag values, lyrics), and asks you to type **DELETE**. If there is no verified archive you must also tick that you have no backup; and if the originals were set aside less than the cooling-off period ago (7 days by default, Settings), you must tick that you have played the copies. Albums that fail a check are kept. |
+| **Restore** | On the **Originals** page, under **Originals set aside**, press **Restore originals**: every file goes back to where it was. Anything that has appeared at an original place since is left alone and reported; nothing is overwritten. |
+| **Archive** | Press **Archive originals…** and choose a folder on a backup drive or share (never inside your collection). Every parked file is copied with its README and manifest, checked by SHA-256 and never overwritten. You can stop and continue. The card then says *verified* and keeps checking that the archive is still all there. The parked originals stay. |
+| **Delete** | Open **Free up space (advanced)** at the bottom of the page and press **Delete originals…**. **It cannot be undone.** The app repeats every check first (the organized copy's audio is intact; each parked file is exactly the one set aside), shows what the organized copy does *not* carry (original tag values, lyrics), and asks you to type **DELETE**. If there is no verified archive you must also tick that you have no backup; and if the originals were set aside less than the cooling-off period ago (7 days by default, Settings), you must tick that you have played the copies. Albums that fail a check are kept. |
 
 Interrupted (the app quit, the drive dropped)? **Finish setting aside** on the same card settles what was
 half-done: every file is either at its old place or in `_ORIGINALS`, never lost.

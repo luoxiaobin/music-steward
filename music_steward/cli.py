@@ -312,6 +312,33 @@ def cmd_report(a):
     return 0
 
 
+def cmd_covers(a):
+    """Fetch front covers for accepted albums that have no image of their own (music_steward/covers.py)."""
+    from . import covers, trial
+    con = db.connect(a.db)
+    if a.trial:
+        t = trial.load()
+        if not t:
+            sys.exit("no trial set yet: music-steward trial pick")
+        rid, ids = t["root_id"], trial.unit_ids()
+    else:
+        if a.path:
+            rid = _root_id(con, resolve(con, a.path)[0])
+        else:
+            row = con.execute("SELECT id FROM root WHERE hidden IS NULL OR hidden=0 ORDER BY id").fetchone()
+            if not row:
+                sys.exit("no collection yet: run  music-steward scan /path/to/music")
+            rid = row[0]
+        ids = None
+    todo = covers.wanted(con, rid, ids)
+    print(f"{len(todo)} accepted albums have no cover image of their own")
+    if not todo or a.dry_run:
+        return 0
+    r = covers.fetch(con, rid, ids, progress=lambda d, n: print(f"\r  {d}/{n}", end="", flush=True))
+    print(f"\ncovers fetched: {r['fetched']}; no cover found: {r['no_cover']}. Build the plan again to include them.")
+    return 0
+
+
 def cmd_collection(a):
     """List the collection folders, or change the path of one (ADR 0004): the same checks as the app."""
     from . import collection
@@ -476,6 +503,13 @@ def main(argv=None):
     rp.add_argument("path", nargs="?", help="a collection folder (default: every one shown)")
     rp.add_argument("--json", action="store_true")
     rp.set_defaults(func=cmd_report)
+
+    cv = sub.add_parser("covers", help="fetch front covers (Cover Art Archive / Deezer) for accepted albums that have "
+                        "no image of their own; kept in the app's folder, taken by the next plan")
+    cv.add_argument("path", nargs="?", help="a collection folder (default: the first one)")
+    cv.add_argument("--trial", action="store_true", help="only the albums of the trial set")
+    cv.add_argument("--dry-run", action="store_true", help="only say how many albums would be looked up")
+    cv.set_defaults(func=cmd_covers)
 
     co = sub.add_parser("collection", help="collection folders: list; add PATH (registers only, scans nothing); "
                         "hide / show PATH (everything is kept); set-path OLD NEW when the same collection is now "

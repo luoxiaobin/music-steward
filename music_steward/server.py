@@ -353,6 +353,12 @@ class App:
                 elif kind == "recognize_unit":
                     from .recognize import queue
                     res = {"status": "complete", **queue.run(self.db_path, [int(path)], progress=prog)}
+                elif kind == "covers":
+                    from . import covers
+                    rid = con.execute("SELECT id FROM root WHERE path=?", (nfc(root),)).fetchone()["id"]
+                    res = {"status": "complete", **covers.fetch(con, rid, progress=prog, stop=self._stop)}
+                    if self._stop.is_set():
+                        res.update(status="stopped", abort_reason="stopped by you (Fetch covers continues)")
                 elif kind == "recognize":
                     from .recognize import queue, units
                     rid = con.execute("SELECT id FROM root WHERE path=?", (nfc(root),)).fetchone()["id"]
@@ -466,6 +472,8 @@ class App:
         out = {"collection": plan.count(con, root_id)}
         out["folder"] = plan.count(con, root_id, path) if path else None
         out["selected"] = plan.count(con, root_id, "", ids) if ids else None
+        from . import covers
+        out["covers"] = len(covers.wanted(con, root_id))        # albums a Fetch covers would look for
         return out
 
     def plan_view(self, con, plan_id) -> dict | None:
@@ -477,6 +485,9 @@ class App:
             f = con.execute("SELECT tags_json, tag_issues_json, relpath FROM file WHERE id=?", (it["file_id"],)).fetchone()
             it["current_tags"] = json.loads(f["tags_json"] or "{}") if f else {}
             it["src_rel"] = f["relpath"] if f else it["src"]
+            if it["kind"] == "cover":           # fetched, not one of the collection's files
+                it["src_rel"] = f"cover from {(it.get('tags') or {}).get('cover_source') or 'the catalogue'}"
+                it["current_tags"] = {}
         probe_dir = Path(p["dest_root"])
         while not probe_dir.exists() and probe_dir != probe_dir.parent:
             probe_dir = probe_dir.parent
@@ -491,6 +502,23 @@ class App:
         p["retire_allowed"] = _st.retire_allowed(con, p["root_id"])
         p["originals"] = retire.batches(con, [r["id"] for r in p["runs"]])
         return p
+
+    def originals_view(self, con, root_id: int) -> dict:
+        """The Originals page: runs whose copies are made and verified (their originals can be set aside), and the
+        originals already set aside, for one collection folder. A later step, apart from organizing (review,
+        2026-11-30): the ordinary journey ends at a verified organized copy."""
+        from . import retire, settings as _st
+        runs = []
+        for r in con.execute("SELECT r.*, p.dest_root FROM run r JOIN plan p ON p.id=r.plan_id WHERE p.root_id=? "
+                             "ORDER BY r.id DESC", (root_id,)):
+            r = dict(r)
+            r["summary"] = json.loads(r.pop("summary_json") or "{}")
+            st = r["summary"].get("states") or {}
+            r["verified"] = bool(not r["undone_at"] and r["finished_at"] and (st.get("committed") or st.get("already_existed")))
+            runs.append(r)
+        batches = retire.batches(con, [r["id"] for r in runs])
+        return {"retire_allowed": _st.retire_allowed(con, root_id), "runs": [r for r in runs if r["verified"]],
+                "batches": batches, "available": bool(batches or any(r["verified"] for r in runs))}
 
     def search_again(self, con, body) -> dict:
         from .recognize import search as srch
@@ -861,6 +889,11 @@ def make_handler(app: App, port_ref: dict):
                                                    *((x["top"] or {}).get(k) for k in ("album", "artist")),
                                                    *((x.get("local") or {}).get(k) for k in ("album", "artist")))]
                     return self._json(us)
+                if u.path == "/api/originals":
+                    rid = _int(q.get("root_id"))
+                    if not rid or not con.execute("SELECT 1 FROM root WHERE id=?", (rid,)).fetchone():
+                        return self._json({"error": "not found"}, 404)
+                    return self._json(app.originals_view(con, rid))
                 if u.path == "/api/plan_scope":
                     rid = _int(q.get("root_id"))
                     if not rid or not con.execute("SELECT 1 FROM root WHERE id=?", (rid,)).fetchone():
@@ -929,6 +962,8 @@ def make_handler(app: App, port_ref: dict):
             if u.path in ("/api/apply", "/api/undo", "/api/resume", "/api/retry"):
                 kind = u.path.rsplit("/", 1)[1]
                 return self._json(app.start_job(kind, "", str(body.get("id", ""))))
+            if u.path == "/api/covers":       # reads only the database; writes only to the app's own covers folder
+                return self._json(app.start_job("covers", str(body.get("root", ""))))
             if u.path in ("/api/archive", "/api/delete"):
                 kind = u.path.rsplit("/", 1)[1]
                 extra = ({"target": str(body.get("target", ""))} if kind == "archive" else
