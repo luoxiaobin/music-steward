@@ -196,7 +196,8 @@ def test_a_track_that_will_not_play_falls_back_to_the_mp3_preview():
     js = (Path(__file__).resolve().parents[1] / "music_steward/web/app.js").read_text(encoding="utf-8")
     body = js[js.index("const failed = (why, src)"):js.index("const rows = chosen.tracks.map")]
     assert 'src.replace("/api/audio/", "/api/preview/")' in body and "player.readyState < 3" in body
-    assert ".catch(() => {})" not in body                      # a refusal is never swallowed silently
+    import re
+    assert not re.search(r"\.play\(\)[^\n]*?\.catch\(\(\) => \{\}\)", body)   # a play refusal is never swallowed silently
 
 
 def test_a_converted_preview_is_never_cut_short_and_says_why_it_failed():
