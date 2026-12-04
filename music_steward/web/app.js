@@ -550,6 +550,11 @@ function renderUnitDetail(d) {
         return;
       }
       nowPlaying.textContent = `This track could not be played (${why || "preview failed"}).`;
+      // a conversion that failed says why on the server (FFmpeg's own words); the player only says "media error 4"
+      if (src && src.startsWith("/api/preview/")) fetch(src, { headers: { Range: "bytes=0-1" } })
+        .then(r => r.ok ? null : r.json()).then(j => {
+          if (j && j.error && current && current.active === src) nowPlaying.textContent = `This track could not be played: ${j.error}`;
+        }).catch(() => {});
     };
     player.addEventListener("error", () => failed(player.error ? `media error ${player.error.code}` : "",
       current && player.currentSrc.endsWith(current.active) ? current.active : null));
@@ -575,8 +580,11 @@ function renderUnitDetail(d) {
         if (e && e.name === "AbortError") return;           // another track was chosen meanwhile
         failed(e && e.name, src);
       });
-      // a player that neither plays nor reports an error (seen in the desktop window) gets the MP3 after 8 s
-      setTimeout(() => { if (current === mine && player.readyState < 3 && player.currentTime === 0) failed("no answer", src); }, 8000);
+      // a file sent as it is that neither plays nor reports an error (seen in the desktop window) gets the MP3 after
+      // 8 s; a converted preview is never cut short -- an APE track on a NAS can take longer than that to convert
+      if (direct) setTimeout(() => { if (current === mine && player.readyState < 3 && player.currentTime === 0) failed("no answer", src); }, 8000);
+      else setTimeout(() => { if (current === mine && player.readyState < 3 && player.currentTime === 0)
+        nowPlaying.textContent = `Converting ${label} for playback (first time takes a few seconds)…`; }, 3000);
     };
     const rows = chosen.tracks.map(t => h("tr", {},
       h("td", { class: "playcol" }, srcFor(t) ? h("button", { type: "button", class: "playbtn", "aria-label": "Play",

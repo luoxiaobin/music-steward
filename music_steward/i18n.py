@@ -316,6 +316,8 @@ TABLE: list[tuple[str, str, str, str]] = [
     ("Converting {x} for playback (first time takes a few seconds)…", "正在转换 {x} 以便播放（第一次需要几秒钟）…",
      "Conversion de {x} pour la lecture (la première fois prend quelques secondes)…",
      "Convirtiendo {x} para reproducirlo (la primera vez tarda unos segundos)…"),
+    ("This track could not be played: {x}", "无法播放此曲目：{x}", "Impossible de lire cette piste : {x}",
+     "No se pudo reproducir esta pista: {x}"),
     ("This track could not be played ({x}).", "无法播放此曲目（{x}）。", "Impossible de lire cette piste ({x}).",
      "No se pudo reproducir esta pista ({x})."),
     ("Playing {x}", "正在播放 {x}", "Lecture : {x}", "Reproduciendo {x}"),
